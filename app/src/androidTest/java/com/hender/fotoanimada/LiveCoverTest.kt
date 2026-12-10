@@ -9,7 +9,6 @@ import android.net.Uri
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.exifinterface.media.ExifInterface
@@ -75,14 +74,23 @@ class LiveCoverTest {
         verifySaved(uri)
         val viewer = instrumentation.startActivitySync(Intent(context, ViewerActivity::class.java)
             .putExtra(ViewerActivity.EXTRA_ID, ContentUris.parseId(uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        val page = viewer.findViewById<ViewGroup>(R.id.pager)
-        awaitView(page, R.id.page)
-        val card = checkNotNull(page.findViewById<View>(R.id.page))
+        val page = viewer.findViewById<androidx.viewpager2.widget.ViewPager2>(R.id.pager)
+        val recycler = page.getChildAt(0) as androidx.recyclerview.widget.RecyclerView
+        var activeCard: View? = null
+        eventually {
+            activeCard = recycler.findViewHolderForAdapterPosition(page.currentItem)?.itemView
+                ?.findViewById<View>(R.id.page)?.takeIf { it.width > 0 }
+            activeCard != null && viewer.findViewById<TextView>(R.id.fxChip).text.toString() == "LIVE"
+        }
+        val card = checkNotNull(activeCard)
         val video = checkNotNull(card.findViewById<androidx.media3.ui.PlayerView>(R.id.player))
-        eventually { video.player?.playbackState == androidx.media3.common.Player.STATE_READY }
         val time = SystemClock.uptimeMillis()
         onMain { send(card, time, MotionEvent.ACTION_DOWN, card.width / 2f, card.height / 2f) }
-        eventually(4000) { video.player?.isPlaying == true }
+        eventually(20_000) {
+            val player = video.player
+            check(player?.playerError == null) { "El reproductor falló: ${player?.playerError}" }
+            player?.isPlaying == true
+        }
         onMain {
             send(card, time, MotionEvent.ACTION_UP, card.width / 2f, card.height / 2f)
             viewer.finish()
@@ -137,8 +145,6 @@ class LiveCoverTest {
             .putExtra(EditorActivity.EXTRA_OWN, true).putExtra(EditorActivity.EXTRA_LIVE, true)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
     )
-
-    private fun awaitView(parent: ViewGroup, id: Int) = eventually { parent.findViewById<View>(id) != null }
 
     private fun send(view: View, down: Long, action: Int, x: Float, y: Float) {
         val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0)

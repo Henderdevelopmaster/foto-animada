@@ -41,6 +41,7 @@ import android.widget.RadioGroup
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
@@ -122,6 +123,14 @@ class ViewerActivity : ComponentActivity() {
         player.addListener(object : Player.Listener {
             override fun onRenderedFirstFrame() {
                 videoHolder?.playerView?.animate()?.alpha(1f)?.setDuration(90)?.start()
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                android.util.Log.w("Camaratrix", "No se pudo reproducir el clip", error)
+                if (playing != null) {
+                    stopPlayback()
+                    say("Android no pudo reproducir el video. Vuelve a abrir la foto y mantén presionado otra vez.")
+                }
             }
 
             override fun onPlaybackStateChanged(state: Int) {
@@ -430,6 +439,7 @@ class ViewerActivity : ComponentActivity() {
     // 3) Al mantener presionado: desenfoque breve, un zoom suave y el clip completo con sonido.
     // 4) Al soltar o terminar: vuelve a la foto con el mismo desenfoque.
 
+    private var pendingLivePress: PageHolder? = null
     private var liveHolder: PageHolder? = null   // página con el clip precargado
     private var liveKeyMs = 0L                    // posición de la foto dentro del clip
     private var vitalityMsg: androidx.media3.exoplayer.PlayerMessage? = null
@@ -445,7 +455,14 @@ class ViewerActivity : ComponentActivity() {
                 metaCache.getOrPut(item.id) { MotionPhotoWriter.readPlaybackInfo(this, item.uri) }
             }
             runOnUiThread {
-                if (token != effectToken || file == null) return@runOnUiThread
+                if (token != effectToken) return@runOnUiThread
+                if (file == null) {
+                    if (pendingLivePress === holder) {
+                        pendingLivePress = null
+                        say("El archivo no contiene un clip Live legible. Prueba otra foto animada.")
+                    }
+                    return@runOnUiThread
+                }
                 val keyMs = playback.keyUs / 1000
                 val startMs = if (playback.editedClip) 0 else (keyMs - 1500).coerceAtLeast(0)
                 liveKeyMs = keyMs - startMs
@@ -465,8 +482,13 @@ class ViewerActivity : ComponentActivity() {
                 player.prepare()
                 player.pause()
                 liveHolder = holder
-                // Mini movimiento al llegar (como al deslizar en Fotos de iPhone)
-                main.postDelayed({ if (token == effectToken) startVitality() }, 380)
+                if (pendingLivePress === holder) {
+                    pendingLivePress = null
+                    startPlayback(holder)
+                } else {
+                    // Mini movimiento al llegar (como al deslizar en Fotos de iPhone)
+                    main.postDelayed({ if (token == effectToken) startVitality() }, 380)
+                }
             }
         }
     }
@@ -509,6 +531,7 @@ class ViewerActivity : ComponentActivity() {
         val item = items.getOrNull(holder.bindingAdapterPosition) ?: return
         if (!item.isLive || fxOf(item) != Fx.LIVE) return
         if (liveHolder !== holder) {
+            pendingLivePress = holder
             prepareLive(holder, item)
             return
         }
@@ -522,6 +545,7 @@ class ViewerActivity : ComponentActivity() {
 
         player.volume = 1f
         player.seekTo(0)
+        if (player.playbackState == Player.STATE_IDLE) player.prepare()
         player.play()
         holder.playerView.animate().cancel()
         holder.playerView.animate().alpha(1f).setDuration(140).start()
@@ -550,6 +574,7 @@ class ViewerActivity : ComponentActivity() {
 
     /** Detiene todo lo del Live (al cambiar de foto o de efecto). */
     private fun resetLive() {
+        pendingLivePress = null
         vitalityOn = false
         vitalityMsg?.cancel()
         vitalityMsg = null
@@ -1246,11 +1271,13 @@ class ViewerActivity : ComponentActivity() {
                     }
                     MotionEvent.ACTION_UP -> {
                         main.removeCallbacks(startRunnable)
+                        if (pendingLivePress === holder) pendingLivePress = null
                         if (playing === holder) stopPlayback()
                         else if (!moved && !longPressed) setBars(!barsVisible) // toque simple
                     }
                     MotionEvent.ACTION_CANCEL -> {
                         main.removeCallbacks(startRunnable)
+                        if (pendingLivePress === holder) pendingLivePress = null
                         if (playing === holder) stopPlayback()
                     }
                 }
