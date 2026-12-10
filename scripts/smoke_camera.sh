@@ -17,7 +17,8 @@ cleanup() {
   if [[ -n $emulator_pid ]]; then
     if ((status != 0)); then
       tail -n 80 "$state/emulator.log"
-      timeout 10s "${adb[@]}" logcat -d -t 300 || true
+      timeout 10s "${adb[@]}" logcat -d -s Camaratrix ExoPlayerImpl ExoPlayerImplInternal || true
+      timeout 10s "${adb[@]}" logcat -d -t 200 || true
     fi
     timeout 10s "${adb[@]}" emu kill >/dev/null 2>&1 || kill "$emulator_pid" 2>/dev/null || true
   fi
@@ -56,7 +57,11 @@ if [[ -n $test_apk ]]; then
   }
   run_live_test chooseAndSaveFromEditor
   "${adb[@]}" shell am force-stop "$app"
-  run_live_test reopenPlayAndRevert
+  playback_failed=0
+  run_live_test reopenAndPlay || playback_failed=1
+  "${adb[@]}" shell am force-stop "$app"
+  run_live_test reopenAndRevert
+  ((playback_failed == 0))
 fi
 "${adb[@]}" shell run-as "$app" mkdir -p shared_prefs
 "${adb[@]}" shell -T "run-as $app sh -c 'cat > shared_prefs/MainActivity.xml'" <<'XML'

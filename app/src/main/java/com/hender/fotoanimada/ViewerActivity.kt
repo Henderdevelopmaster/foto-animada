@@ -482,6 +482,7 @@ class ViewerActivity : ComponentActivity() {
                 player.prepare()
                 player.pause()
                 liveHolder = holder
+                android.util.Log.d("Camaratrix", "Clip Live listo para reproducir, foto ${item.id}")
                 if (pendingLivePress === holder) {
                     pendingLivePress = null
                     startPlayback(holder)
@@ -528,8 +529,9 @@ class ViewerActivity : ComponentActivity() {
     }
 
     private fun startPlayback(holder: PageHolder) {
-        val item = items.getOrNull(holder.bindingAdapterPosition) ?: return
-        if (!item.isLive || fxOf(item) != Fx.LIVE) return
+        val item = items.getOrNull(current) ?: return
+        if (holder.boundId != item.id || !item.isLive || fxOf(item) != Fx.LIVE) return
+        android.util.Log.d("Camaratrix", "Pulsación Live, foto ${item.id}, estado ${player.playbackState}")
         if (liveHolder !== holder) {
             pendingLivePress = holder
             prepareLive(holder, item)

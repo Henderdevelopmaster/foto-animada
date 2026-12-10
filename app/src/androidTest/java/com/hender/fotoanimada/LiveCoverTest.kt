@@ -69,7 +69,7 @@ class LiveCoverTest {
     }
 
     @Test
-    fun reopenPlayAndRevert() {
+    fun reopenAndPlay() {
         val uri = Uri.parse(state.readText())
         verifySaved(uri)
         val viewer = instrumentation.startActivitySync(Intent(context, ViewerActivity::class.java)
@@ -80,31 +80,61 @@ class LiveCoverTest {
         eventually {
             activeCard = recycler.findViewHolderForAdapterPosition(page.currentItem)?.itemView
                 ?.findViewById<View>(R.id.page)?.takeIf { it.width > 0 }
-            activeCard != null && viewer.findViewById<TextView>(R.id.fxChip).text.toString() == "LIVE"
+            activeCard != null && viewer.hasWindowFocus() &&
+                viewer.findViewById<TextView>(R.id.fxChip).text.toString() == "LIVE"
         }
         val card = checkNotNull(activeCard)
         val video = checkNotNull(card.findViewById<androidx.media3.ui.PlayerView>(R.id.player))
+        val location = IntArray(2)
+        onMain { card.getLocationOnScreen(location) }
+        val x = location[0] + card.width / 2f
+        val y = location[1] + card.height / 2f
         val time = SystemClock.uptimeMillis()
-        onMain { send(card, time, MotionEvent.ACTION_DOWN, card.width / 2f, card.height / 2f) }
-        eventually(20_000) {
-            val player = video.player
-            check(player?.playerError == null) { "El reproductor falló: ${player?.playerError}" }
-            player?.isPlaying == true
+        val start = MotionEvent.obtain(time, time, MotionEvent.ACTION_DOWN, x, y, 0).apply {
+            source = android.view.InputDevice.SOURCE_TOUCHSCREEN
         }
-        onMain {
-            send(card, time, MotionEvent.ACTION_UP, card.width / 2f, card.height / 2f)
-            viewer.finish()
+        instrumentation.sendPointerSync(start)
+        start.recycle()
+        var playerState = "sin reproductor"
+        try {
+            eventually(20_000, { playerState }) {
+                val player = video.player
+                playerState = if (player == null) "sin reproductor" else
+                    "estado ${player.playbackState}, listo para reproducir ${player.playWhenReady}, posición ${player.currentPosition}"
+                check(player?.playerError == null) { "El reproductor falló: ${player?.playerError}" }
+                player?.isPlaying == true && player.volume > 0f && player.currentPosition in 120..1800
+            }
+        } finally {
+            val up = MotionEvent.obtain(time, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, x, y, 0).apply {
+                source = android.view.InputDevice.SOURCE_TOUCHSCREEN
+            }
+            instrumentation.sendPointerSync(up)
+            up.recycle()
+            onMain { viewer.finish() }
         }
+    }
+
+    @Test
+    fun reopenAndRevert() {
+        val uri = Uri.parse(state.readText())
+        verifySaved(uri)
         val editor = openEditor(uri)
         onMain { editor.findViewById<LinearLayout>(R.id.tabs).getChildAt(3).performClick() }
         val revert = editor.findViewById<TextView>(R.id.reset)
         eventually { revert.visibility == View.VISIBLE && revert.text == "Revertir" }
         onMain { revert.performClick() }
         instrumentation.waitForIdleSync()
-        val button = checkNotNull(instrumentation.uiAutomation.rootInActiveWindow)
-            .findAccessibilityNodeInfosByText("Revertir")
-            .first { it.className == "android.widget.Button" }
-        assertTrue(button.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK))
+        var confirmed = false
+        repeat(20) {
+            if (!confirmed) {
+                val button = instrumentation.uiAutomation.rootInActiveWindow
+                    ?.findAccessibilityNodeInfosByText("Revertir")
+                    ?.firstOrNull { it.className == "android.widget.Button" }
+                confirmed = button?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK) == true
+                if (!confirmed) SystemClock.sleep(150)
+            }
+        }
+        assertTrue("No apareció el botón de confirmación Revertir", confirmed)
         eventually { editor.isFinishing }
         assertArrayEquals(original.readBytes(), bytes(uri))
         context.contentResolver.delete(uri, null, null)
@@ -153,7 +183,7 @@ class LiveCoverTest {
 
     private fun onMain(action: () -> Unit) = instrumentation.runOnMainSync { action() }
 
-    private fun eventually(timeout: Long = 25_000, predicate: () -> Boolean) {
+    private fun eventually(timeout: Long = 25_000, detail: () -> String = { "" }, predicate: () -> Boolean) {
         val deadline = SystemClock.uptimeMillis() + timeout
         while (SystemClock.uptimeMillis() < deadline) {
             var done = false
@@ -161,6 +191,6 @@ class LiveCoverTest {
             if (done) return
             SystemClock.sleep(80)
         }
-        throw AssertionError("La condición no se cumplió en ${timeout} ms")
+        throw AssertionError("La condición no se cumplió en ${timeout} ms. ${detail()}")
     }
 }
