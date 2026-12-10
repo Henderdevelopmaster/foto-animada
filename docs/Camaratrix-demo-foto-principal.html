@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Camaratrix · Editor de foto Live</title>
+<style>
+:root{color-scheme:dark;--bg:#101713;--panel:#171f1b;--line:#34423a;--green:#83f5aa;--text:#f4f7f2;--muted:#b1c3b7;font-family:system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#26372d 0,transparent 60%),var(--bg);color:var(--text)}
+main{width:min(1060px,100% - 34px);margin:clamp(20px,6vw,66px) auto}
+h1{font-size:clamp(34px,6vw,64px);margin:0 0 .55em;line-height:1.03;letter-spacing:-.07em;font-weight:650}
+h2{font-size:19px;margin:0 0 20px}header p{margin:0 0 12px;color:var(--green);font-weight:650;font-size:14px}
+.layout{display:grid;grid-template-columns:minmax(295px,480px) minmax(260px,1fr);gap:clamp(22px,5vw,75px);align-items:start}
+.phone{border:1px solid #56645b;border-radius:30px;background:#0b110e;overflow:hidden;box-shadow:0 24px 70px #0008}
+.bar{height:65px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;gap:8px}
+.bar strong{font-size:14px}.scene{position:relative;overflow:hidden;touch-action:none;background:#182731;aspect-ratio:4/3}
+canvas{display:block;width:100%;height:100%;object-fit:cover}.scene canvas{transition:transform 320ms ease-out}
+.scene.playing canvas{transform:scale(1.04);transition-duration:650ms}
+.badge{position:absolute;top:12px;left:12px;display:flex;align-items:center;gap:7px;padding:6px 10px;border-radius:999px;background:#06100edb;font-size:12px}
+.badge svg,.tool svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.45}
+button{font:inherit;cursor:pointer;color:inherit;background:#243329;border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-weight:650;font-size:13px;min-height:36px}
+button:disabled{opacity:.42;cursor:default}button:focus-visible,.track input:focus-visible,.scene:focus-visible{outline:2px solid var(--green);outline-offset:-2px}
+.primary{background:var(--green);color:#102017;border-color:transparent}.quiet{border-color:transparent;background:transparent}
+.tools{display:flex;justify-content:center;padding:10px 16px 17px}.tool{display:inline-flex;align-items:center;gap:8px}
+.controls{padding:0 17px 9px}.controls[hidden],button[hidden]{display:none}.callout-lane{height:44px;position:relative;margin:0 10px}
+.callout{position:absolute;white-space:nowrap;animation:arrive 150ms ease-out both}@keyframes arrive{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+.track{position:relative;margin:0 10px;height:70px;touch-action:none}.thumbs{display:flex;border-radius:8px;overflow:hidden;height:53px;background:#415249}
+.thumbs canvas{min-width:0;flex:1;object-fit:cover}.track input{position:absolute;inset:0;width:100%;height:53px;margin:0;opacity:0;cursor:ew-resize;touch-action:none}
+.indicator{pointer-events:none;position:absolute;top:0;width:21px;height:53px;border:2px solid white;border-radius:5px;transform:translateX(-50%);box-shadow:0 0 0 1px #0008}
+.indicator.pinned{border-color:var(--green)}.dot{position:absolute;bottom:3px;left:25%;width:6px;height:6px;border-radius:50%;background:#b6bfc8;transform:translateX(-50%)}
+.info{margin:4px 0 2px;text-align:center;color:var(--muted);font-size:12px;min-height:18px}
+.guide{border-top:1px solid var(--line);padding:21px 0 0}.guide p{color:var(--muted);line-height:1.55;font-size:14px}
+ol{list-style:none;margin:0;padding:0}.event{border-bottom:1px solid var(--line);padding:13px 10px 13px 13px;display:grid;grid-template-columns:1fr auto;gap:5px 12px;border-left:2px solid transparent}
+.event.active{border-left-color:var(--green);background:#83f5aa13}.event span{color:var(--muted);font-size:13px;grid-column:1/-1}.event small{color:var(--green)}
+dialog{max-width:min(390px,90vw);background:#1d2921;border:1px solid var(--line);border-radius:18px;color:var(--text);padding:23px}
+dialog::backdrop{background:#0009}dialog h2{margin:0 0 10px}dialog p{color:var(--muted)}dialog menu{padding:0;display:flex;justify-content:flex-end;gap:8px}
+@media(max-width:690px){.layout{grid-template-columns:1fr}.phone{max-width:480px}.guide{padding-top:16px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:0s!important;transition-duration:0s!important}}
+</style>
+</head>
+<body>
+<main>
+<header><p>Camaratrix</p><h1>Foto principal del Live</h1></header>
+<div class="layout">
+<section class="phone" aria-label="Demostración del visor y el editor">
+<div class="bar">
+<button id="cancel" class="quiet" hidden>Cancelar</button>
+<strong id="title">Visor</strong>
+<button id="revert" class="quiet" hidden>Revertir</button>
+<button id="done" class="primary" disabled hidden>Listo</button>
+<button id="edit" class="primary">Editar</button>
+</div>
+<div id="scene" class="scene" tabindex="0" aria-label="Imagen Live. Mantén presionado o usa la barra espaciadora para reproducir.">
+<canvas id="photo" width="640" height="480"></canvas>
+<div class="badge"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>LIVE</div>
+</div>
+<div id="controls" class="controls" hidden>
+<div id="lane" class="callout-lane"><button id="pin" class="callout primary" hidden>Foto principal</button></div>
+<div class="track">
+<div class="thumbs" id="thumbs" aria-hidden="true"></div>
+<div class="indicator" id="indicator" aria-hidden="true"></div><div class="dot" aria-hidden="true"></div>
+<input id="scrub" type="range" min="0" max="48" value="12" aria-label="Fotograma del movimiento">
+</div>
+<p id="detail" class="info">El punto marca la foto original</p>
+</div>
+<div class="tools">
+<button id="live" class="tool" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg>Live</button>
+<p class="info" id="hold">Mantén presionada la foto para ver el movimiento</p>
+</div>
+</section>
+<aside class="guide">
+<h2>Cuándo se mueve cada elemento</h2>
+<ol id="events">
+<li class="event" data-event="play"><b>Mantener presionado</b><small>Tras 200 ms</small><span>El visor reproduce el clip y acerca ligeramente la foto.</span></li>
+<li class="event" data-event="scrub"><b>Deslizar el selector</b><small>Al instante</small><span>La imagen cambia con el dedo. El punto original se queda fijo.</span></li>
+<li class="event" data-event="release"><b>Soltar el selector</b><small>150 ms</small><span>«Foto principal» aparece sobre la selección con un desplazamiento corto.</span></li>
+<li class="event" data-event="pin"><b>Elegir la foto principal</b><small>Al instante</small><span>El marco se pone verde y se habilita «Listo».</span></li>
+<li class="event" data-event="save"><b>Guardar o revertir</b><small>Al confirmar</small><span>El visor vuelve a mostrar la foto fija. Esta demo recuerda tu elección al recargar.</span></li>
+</ol>
+<p>La escena y las resoluciones son de ejemplo. La animación de esta demo se genera en el navegador.</p>
+<p id="status" role="status" aria-live="polite"></p>
+</aside>
+</div>
+</main>
+<dialog id="confirm"><h2 id="confirm-title"></h2><p id="confirm-copy"></p><menu><button id="stay">Cancelar</button><button id="accept" class="primary"></button></menu></dialog>
+<script>
+const by = id => document.getElementById(id);
+const original = 12, last = 48, key = 'camaratrix-demo-foto-principal';
+let stored = original;
+try { stored = Math.min(last, Math.max(0, parseInt(localStorage.getItem(key) ?? original, 10))) || 0; } catch {}
+let picked = stored, position = stored, editing = false, liveOpen = false, sliding = false;
+let timer, playing = 0, confirmAction;
+const scene = by('scene'), scrub = by('scrub'), pin = by('pin');
+function paint(canvas, frame) {
+  const ctx = canvas.getContext('2d'), w = canvas.width, h = canvas.height;
+  const t = frame / last;
+  ctx.save(); ctx.scale(w / 640, h / 480);
+  const sky = ctx.createLinearGradient(0,0,0,300);
+  sky.addColorStop(0,'#263e57'); sky.addColorStop(.66,'#d38b73'); sky.addColorStop(1,'#f1b27b');
+  ctx.fillStyle=sky; ctx.fillRect(0,0,640,300);
+  ctx.fillStyle='#ffe0ad'; ctx.beginPath(); ctx.arc(442,137,42,0,Math.PI*2); ctx.fill();
+  const sea=ctx.createLinearGradient(0,235,0,480);
+  sea.addColorStop(0,'#617e77'); sea.addColorStop(1,'#203c3e');
+  ctx.fillStyle=sea; ctx.fillRect(0,235,640,245);
+  ctx.fillStyle='#394b50'; ctx.beginPath(); ctx.moveTo(0,245); ctx.lineTo(64,220); ctx.lineTo(121,228); ctx.lineTo(165,212); ctx.lineTo(236,244); ctx.fill();
+  for(let i=0;i<38;i++){
+    const y=248+i*6, x=(Math.sin(i*2.41+t*6)*.5+.5)*640;
+    ctx.strokeStyle=i%4===0?'#edbd8477':'#8eaf9661'; ctx.lineWidth=1+(i%3)*.4;
+    ctx.beginPath();ctx.moveTo(x-42,y);ctx.quadraticCurveTo(x,y+3,x+64,y-1);ctx.stroke();
+  }
+  const x=175+t*260, y=330+Math.sin(t*8)*4;
+  ctx.fillStyle='#171f21';ctx.beginPath();ctx.moveTo(x-49,y);ctx.lineTo(x+50,y);ctx.lineTo(x+27,y+14);ctx.lineTo(x-33,y+14);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#f8d59b';ctx.beginPath();ctx.moveTo(x,y-85);ctx.lineTo(x,y-6);ctx.lineTo(x+38,y-6);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#cb7864';ctx.beginPath();ctx.moveTo(x-5,y-72);ctx.lineTo(x-5,y-6);ctx.lineTo(x-32,y-6);ctx.closePath();ctx.fill();
+  ctx.restore();
+}
+for(let n=0;n<8;n++){
+  const c=document.createElement('canvas');c.width=80;c.height=68;
+  paint(c,Math.round(n*last/7));by('thumbs').append(c);
+}
+function event(name,message){
+  document.querySelectorAll('.event').forEach(item=>item.classList.toggle('active',item.dataset.event===name));
+  by('status').textContent=message;
+}
+function update(showPin=false){
+  by('edit').hidden=editing;by('cancel').hidden=!editing;by('title').hidden=editing;
+  by('live').hidden=!editing;by('live').setAttribute('aria-pressed',String(liveOpen));
+  by('done').hidden=!editing;by('done').disabled=picked===stored;
+  by('revert').hidden=!editing||!liveOpen||stored===original;
+  by('controls').hidden=!liveOpen;by('hold').hidden=editing;
+  scrub.value=position;by('indicator').style.left=100*position/last+'%';
+  by('indicator').classList.toggle('pinned',position===picked);
+  pin.hidden=!(showPin&&position!==picked&&liveOpen);
+  if(!pin.hidden){
+    const lane=by('lane');
+    pin.style.left=Math.max(0,Math.min(lane.clientWidth-pin.offsetWidth,lane.clientWidth*position/last-pin.offsetWidth/2))+'px';
+  }
+  by('detail').textContent=position===stored&&picked===stored?'El punto marca la foto original':'Resolución: 4000 × 3000 → 1920 × 1080 px';
+  paint(by('photo'),position);
+}
+function store(index){
+  stored=picked=position=index;
+  try{localStorage.setItem(key,String(index));}catch{}
+  editing=liveOpen=false;update();
+}
+function startHold(){
+  if(editing||timer||playing)return;
+  timer=setTimeout(()=>{
+    timer=undefined;scene.classList.add('playing');let start;
+    event('play','Reproduciendo el movimiento completo.');
+    const animate=now=>{
+      start??=now;const frame=Math.min(last,Math.floor((now-start)/42));
+      paint(by('photo'),frame);
+      if(frame<last)playing=requestAnimationFrame(animate);else stopHold();
+    };
+    playing=requestAnimationFrame(animate);
+  },200);
+}
+function stopHold(){
+  clearTimeout(timer);timer=undefined;cancelAnimationFrame(playing);playing=0;
+  scene.classList.remove('playing');paint(by('photo'),position);
+}
+scene.addEventListener('pointerdown',e=>{scene.setPointerCapture(e.pointerId);startHold();});
+['pointerup','pointercancel','lostpointercapture','blur'].forEach(type=>scene.addEventListener(type,stopHold));
+scene.addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();if(!e.repeat)startHold();}});
+scene.addEventListener('keyup',e=>{if(e.code==='Space'){e.preventDefault();stopHold();}});
+by('edit').onclick=()=>{stopHold();editing=true;update();by('live').focus();};
+by('live').onclick=()=>{liveOpen=!liveOpen;position=picked;update();};
+scrub.addEventListener('pointerdown',()=>{sliding=true;update();});
+scrub.addEventListener('input',()=>{
+  position=Number(scrub.value);update(!sliding);event('scrub','Vista previa del fotograma '+(position+1)+'.');
+});
+function released(){sliding=false;update(true);if(navigator.vibrate)navigator.vibrate(10);if(position!==picked)event('release','Puedes marcar este fotograma como foto principal.');}
+['pointerup','pointercancel','change'].forEach(type=>scrub.addEventListener(type,released));
+pin.onclick=()=>{picked=position;update();event('pin','Foto principal marcada. Toca Listo para guardar.');by('done').focus();};
+by('done').onclick=()=>{store(picked);event('save','Foto principal guardada. Mantén presionado o recarga la página para comprobarlo.');by('edit').focus();};
+function confirm(title,copy,label,action){
+  by('confirm-title').textContent=title;by('confirm-copy').textContent=copy;by('accept').textContent=label;
+  confirmAction=action;by('confirm').showModal();
+}
+by('stay').onclick=()=>by('confirm').close();
+by('accept').onclick=()=>{by('confirm').close();confirmAction();};
+function leave(){
+  const close=()=>{editing=liveOpen=false;picked=position=stored;update();by('edit').focus();};
+  if(picked!==stored)confirm('¿Descartar cambios?','La nueva foto principal todavía no se guardó.','Descartar',close);
+  else close();
+}
+by('cancel').onclick=leave;
+by('revert').onclick=()=>confirm('¿Revertir a la original?','Se restaura la foto inicial. El movimiento sigue disponible.','Revertir',()=>{store(original);event('save','Foto original restaurada.');});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&editing&&!by('confirm').open){e.preventDefault();leave();}});
+update();
+</script>
+</body>
+</html>
