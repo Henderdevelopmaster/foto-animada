@@ -242,6 +242,7 @@ internal object LiveCoverStore {
             "ImageWidth", "ImageLength", "PixelXDimension", "PixelYDimension",
             "JPEGInterchangeFormat", "JPEGInterchangeFormatLength", "StripOffsets", "StripByteCounts",
             "ThumbnailImageWidth", "ThumbnailImageLength", "DefaultCropSize",
+            ExifInterface.TAG_XMP, // El contenedor se reconstruye con un solo XMP actualizado.
         )
         for (field in ExifInterface::class.java.fields) {
             if (!field.name.startsWith("TAG_") || field.type != String::class.java) continue

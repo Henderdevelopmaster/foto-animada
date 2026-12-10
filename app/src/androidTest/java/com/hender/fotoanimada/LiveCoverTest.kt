@@ -108,12 +108,13 @@ class LiveCoverTest {
         val bytes = bytes(uri)
         val playback = MotionPhotoWriter.readPlaybackInfo(context, uri)
         assertTrue(playback.editedClip)
-        assertTrue(playback.keyUs in 1_600_000L..1_750_000L)
+        assertTrue("Marca guardada: ${playback.keyUs} µs", playback.keyUs in 1_600_000L..1_750_000L)
         val head = bytes.copyOfRange(0, minOf(bytes.size, 128 * 1024)).toString(Charsets.ISO_8859_1)
+        assertEquals(1, Regex("GCamera:MotionPhotoPresentationTimestampUs=").findAll(head).count())
         assertEquals(fixture.size, MotionPhotoWriter.videoLength(head))
         val jpegSize = bytes.size - fixture.size
         assertArrayEquals(fixture, bytes.copyOfRange(jpegSize, bytes.size))
-        val cover = checkNotNull(MediaRepo.loadFull(context, uri, 720))
+        val cover = checkNotNull(MediaRepo.loadFull(context, uri, 720, software = true))
         try {
             assertEquals(360, cover.width)
             assertEquals(240, cover.height)
