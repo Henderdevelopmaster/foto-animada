@@ -147,8 +147,11 @@ class EditorActivity : ComponentActivity() {
             runOnUiThread {
                 busy.visibility = View.GONE
                 if (bmp == null) {
-                    Toast.makeText(this, "No se pudo abrir la foto", Toast.LENGTH_SHORT).show()
-                    finish()
+                    if (isLive && isOwn && LiveCoverStore.hasOriginal(this, u)) showTab(LIVE_TAB)
+                    else {
+                        Toast.makeText(this, "No se pudo leer la foto. Revisa el acceso a la galería y vuelve a abrirla.", Toast.LENGTH_LONG).show()
+                        finish()
+                    }
                 } else {
                     base = bmp
                     if (activeTab != LIVE_TAB) refreshGeometry()
@@ -267,7 +270,10 @@ class EditorActivity : ComponentActivity() {
                     if (activeTab == LIVE_TAB) showSavedFrame(it)
                 }.onFailure {
                     if (activeTab == LIVE_TAB) {
-                        showTab(0)
+                        if (LiveCoverStore.hasOriginal(this, u)) {
+                            resetButton.visibility = View.VISIBLE
+                            coverDetail.text = "Usa Revertir para recuperar la foto original"
+                        } else showTab(0)
                         reportCoverError("No se pudo abrir el editor Live", it)
                     }
                 }
@@ -346,7 +352,8 @@ class EditorActivity : ComponentActivity() {
     }
 
     private fun revertCover() {
-        if (writing || session?.canRevert != true) return
+        val u = uri ?: return
+        if (writing || !LiveCoverStore.hasOriginal(this, u)) return
         AlertDialog.Builder(this).setTitle("¿Revertir a la original?")
             .setMessage("Se restaurará la foto principal original con su animación.")
             .setNegativeButton("Cancelar", null)

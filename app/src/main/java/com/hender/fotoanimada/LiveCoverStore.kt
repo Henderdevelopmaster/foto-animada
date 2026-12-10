@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
@@ -43,6 +44,8 @@ internal object LiveCoverStore {
         val dir = File(context.noBackupFilesDir, "live_originals").apply { mkdirs() }
         return AtomicFile(File(dir, "${uri.lastPathSegment?.toLongOrNull() ?: error("Identificador inválido")}.jpg"))
     }
+
+    fun hasOriginal(context: Context, uri: Uri): Boolean = original(context, uri).baseFile.exists()
 
     private fun read(context: Context, uri: Uri): Photo {
         val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
@@ -151,14 +154,20 @@ internal object LiveCoverStore {
             try {
                 val image = File.createTempFile("cover_", ".jpg", context.cacheDir)
                 try {
-                    val filtered = Bitmap.createBitmap(frame.width, frame.height, Bitmap.Config.ARGB_8888)
+                    val exif = ExifInterface(original.bytes.inputStream(0, original.jpegSize))
+                    val stored = forOriginalOrientation(frame, exif)
                     try {
-                        Canvas(filtered).drawBitmap(frame, 0f, 0f, current.filter.paint())
-                        image.outputStream().use { check(filtered.compress(Bitmap.CompressFormat.JPEG, 95, it)) }
+                        val filtered = Bitmap.createBitmap(stored.width, stored.height, Bitmap.Config.ARGB_8888)
+                        try {
+                            Canvas(filtered).drawBitmap(stored, 0f, 0f, current.filter.paint())
+                            image.outputStream().use { check(filtered.compress(Bitmap.CompressFormat.JPEG, 95, it)) }
+                        } finally {
+                            filtered.recycle()
+                        }
+                        copyExif(exif, image, stored.width, stored.height)
                     } finally {
-                        filtered.recycle()
+                        if (stored !== frame) stored.recycle()
                     }
-                    copyExif(original, image, frame.width, frame.height)
                     MotionPhotoWriter.insertXmp(image.readBytes(), MotionPhotoWriter.buildXmp(
                         current.videoLength, expectedTimeUs, current.filter, editedClip = true,
                     ))
@@ -189,18 +198,21 @@ internal object LiveCoverStore {
     fun revert(context: Context, uri: Uri) {
         val backup = original(context, uri)
         val bytes = backup.readFully()
-        val current = read(context, uri)
+        val current = try { read(context, uri) } catch (_: IOException) { null }
         replace(context, uri, current) { it.write(bytes) }
         backup.delete()
     }
 
-    private fun replace(context: Context, uri: Uri, previous: Photo, write: (java.io.OutputStream) -> Unit) {
+    private fun replace(context: Context, uri: Uri, previous: Photo?, write: (java.io.OutputStream) -> Unit) {
         val stream = context.contentResolver.openOutputStream(uri, "wt")
             ?: throw IOException("Android no permite escribir esta foto. Comprueba que sigue en la galería.")
         try {
             stream.use(write)
         } catch (error: Exception) {
             android.util.Log.e("Camaratrix", "Error al escribir portada", error)
+            if (previous == null) {
+                throw IOException("La recuperación quedó incompleta. Libera espacio y vuelve a tocar Revertir.", error)
+            }
             try {
                 checkNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { it.write(previous.bytes) }
             } catch (rollbackError: Exception) {
@@ -213,12 +225,21 @@ internal object LiveCoverStore {
         settings.edit().putLong(uri.toString(), settings.getLong(uri.toString(), 0) + 1).commit()
     }
 
-    private fun copyExif(original: Photo, target: File, width: Int, height: Int) {
-        val source = ExifInterface(original.bytes.inputStream(0, original.jpegSize))
+    // El decodificador entrega el fotograma derecho. Aplicamos la inversa del EXIF para
+    // que el JPEG mantenga tanto la apariencia como la etiqueta de orientación original.
+    private fun forOriginalOrientation(frame: Bitmap, exif: ExifInterface): Bitmap {
+        if (exif.rotationDegrees == 0 && !exif.isFlipped) return frame
+        val inverse = Matrix().apply {
+            postRotate(-exif.rotationDegrees.toFloat())
+            if (exif.isFlipped) postScale(-1f, 1f)
+        }
+        return Bitmap.createBitmap(frame, 0, 0, frame.width, frame.height, inverse, true)
+    }
+
+    private fun copyExif(source: ExifInterface, target: File, width: Int, height: Int) {
         val destination = ExifInterface(target)
-        // El decodificador entrega el fotograma orientado. Las dimensiones del JPEG describen esos píxeles.
         val excluded = setOf(
-            "Orientation", "ImageWidth", "ImageLength", "PixelXDimension", "PixelYDimension",
+            "ImageWidth", "ImageLength", "PixelXDimension", "PixelYDimension",
             "JPEGInterchangeFormat", "JPEGInterchangeFormatLength", "StripOffsets", "StripByteCounts",
             "ThumbnailImageWidth", "ThumbnailImageLength", "DefaultCropSize",
         )
@@ -228,7 +249,6 @@ internal object LiveCoverStore {
             if (tag in excluded) continue
             source.getAttribute(tag)?.let { destination.setAttribute(tag, it) }
         }
-        destination.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
         destination.setAttribute(ExifInterface.TAG_IMAGE_WIDTH, width.toString())
         destination.setAttribute(ExifInterface.TAG_IMAGE_LENGTH, height.toString())
         destination.setAttribute(ExifInterface.TAG_PIXEL_X_DIMENSION, width.toString())

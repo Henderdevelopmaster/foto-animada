@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.ContentUris
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import android.os.SystemClock
@@ -33,12 +32,13 @@ class LiveCoverTest {
     @Test
     fun chooseAndSaveFromEditor() {
         val jpeg = File(context.cacheDir, "live-cover-test.jpg")
-        Bitmap.createBitmap(720, 480, Bitmap.Config.ARGB_8888).also { bitmap ->
+        Bitmap.createBitmap(480, 720, Bitmap.Config.ARGB_8888).also { bitmap ->
             bitmap.eraseColor(Color.RED)
             jpeg.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
             bitmap.recycle()
         }
         ExifInterface(jpeg).apply {
+            setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_ROTATE_90.toString())
             setAttribute(ExifInterface.TAG_MAKE, "Camaratrix test")
             setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, "2025:04:20 11:15:00")
             setAttribute(ExifInterface.TAG_USER_COMMENT, "Foto original de prueba")
@@ -113,15 +113,17 @@ class LiveCoverTest {
         assertEquals(fixture.size, MotionPhotoWriter.videoLength(head))
         val jpegSize = bytes.size - fixture.size
         assertArrayEquals(fixture, bytes.copyOfRange(jpegSize, bytes.size))
-        val cover = BitmapFactory.decodeByteArray(bytes, 0, jpegSize)
+        val cover = checkNotNull(MediaRepo.loadFull(context, uri, 720))
         try {
             assertEquals(360, cover.width)
+            assertEquals(240, cover.height)
             val color = cover.getPixel(cover.width / 2, cover.height / 2)
             assertTrue(Color.blue(color) > 200 && Color.red(color) < 25)
         } finally {
             cover.recycle()
         }
         val exif = ExifInterface(bytes.inputStream(0, jpegSize))
+        assertEquals(ExifInterface.ORIENTATION_ROTATE_90, exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, 0))
         assertEquals("2025:04:20 11:15:00", exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL))
         assertEquals("Camaratrix test", exif.getAttribute(ExifInterface.TAG_MAKE))
         assertEquals("Foto original de prueba", exif.getAttribute(ExifInterface.TAG_USER_COMMENT))

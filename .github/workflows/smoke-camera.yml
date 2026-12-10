@@ -41,4 +41,5 @@ jobs:
 
       - name: Probar edición Live y captura
         run: |
-          bash scripts/smoke_camera.sh app/build/outputs/apk/debug/app-debug.apk             app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          bash scripts/smoke_camera.sh app/build/outputs/apk/debug/app-debug.apk \
+            app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
