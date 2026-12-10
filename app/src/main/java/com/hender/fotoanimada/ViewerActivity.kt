@@ -455,7 +455,9 @@ class ViewerActivity : ComponentActivity() {
                 metaCache.getOrPut(item.id) { MotionPhotoWriter.readPlaybackInfo(this, item.uri) }
             }
             runOnUiThread {
-                if (token != effectToken) return@runOnUiThread
+                // Una pulsación puede pedir el clip mientras la precarga de la misma página
+                // sigue en curso. Si la primera ya lo conectó, no reiniciar el reproductor.
+                if (token != effectToken || liveHolder === holder) return@runOnUiThread
                 if (file == null) {
                     if (pendingLivePress === holder) {
                         pendingLivePress = null
