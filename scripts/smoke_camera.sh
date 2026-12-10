@@ -2,6 +2,7 @@
 set -euo pipefail
 
 apk=${1:?Indica la ruta del APK de depuración}
+test_apk=${2:-}
 sdk=${ANDROID_HOME:?Falta ANDROID_HOME}
 state=$(mktemp -d "${RUNNER_TEMP:-/tmp}/camaratrix-smoke.XXXXXX")
 export ANDROID_AVD_HOME="$state/avd"
@@ -43,6 +44,20 @@ done
 "${adb[@]}" shell input keyevent KEYCODE_WAKEUP
 "${adb[@]}" shell wm dismiss-keyguard
 "${adb[@]}" install -g "$apk"
+if [[ -n $test_apk ]]; then
+  "${adb[@]}" install "$test_apk"
+  runner="$app.test/androidx.test.runner.AndroidJUnitRunner"
+  test_class="$app.LiveCoverTest"
+  run_live_test() {
+    local result
+    result=$("${adb[@]}" shell am instrument -w -r -e class "$test_class#$1" "$runner")
+    printf '%s\n' "$result"
+    [[ $result == *"OK (1 test)"* ]]
+  }
+  run_live_test chooseAndSaveFromEditor
+  "${adb[@]}" shell am force-stop "$app"
+  run_live_test reopenPlayAndRevert
+fi
 "${adb[@]}" shell run-as "$app" mkdir -p shared_prefs
 "${adb[@]}" shell -T "run-as $app sh -c 'cat > shared_prefs/MainActivity.xml'" <<'XML'
 <map><boolean name="live_on" value="false" /></map>

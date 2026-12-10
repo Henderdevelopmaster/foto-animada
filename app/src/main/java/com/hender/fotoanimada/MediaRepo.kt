@@ -112,7 +112,8 @@ object MediaRepo {
     }
 
     fun thumbnail(context: Context, uri: Uri, size: Int): Bitmap? = try {
-        context.contentResolver.loadThumbnail(uri, Size(size, size), null)
+        if (LiveCoverStore.revision(context, uri) != 0L) loadFull(context, uri, size)
+        else context.contentResolver.loadThumbnail(uri, Size(size, size), null)
     } catch (_: Exception) {
         null
     }

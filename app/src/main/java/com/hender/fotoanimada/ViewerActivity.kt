@@ -21,7 +21,6 @@ import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.widget.ScrollView
-import android.widget.SeekBar
 import android.widget.Toast
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation
@@ -100,20 +99,8 @@ class ViewerActivity : ComponentActivity() {
     private var videoHolder: PageHolder? = null
     private var album = MediaRepo.ALBUM_ALL
     private lateinit var favorite: ImageButton
-    private lateinit var keyPanel: View
-    private lateinit var keySeek: SeekBar
     private lateinit var busyText: TextView
     private var vividSheet: Dialog? = null
-    private val motionEditorDelegate = lazy {
-        MotionEditor(this, io, ::showBusy, ::say) { uri ->
-            startId = android.content.ContentUris.parseId(uri)
-            if (album != MediaRepo.ALBUM_ALL) album = MediaRepo.ALBUM_ALL
-            reload()
-        }
-    }
-
-    private val motionEditor by motionEditorDelegate
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Registro.install(this)
@@ -128,8 +115,6 @@ class ViewerActivity : ComponentActivity() {
         bottomBar = findViewById(R.id.bottomBar)
 
         favorite = findViewById(R.id.favorite)
-        keyPanel = findViewById(R.id.keyPanel)
-        keySeek = findViewById(R.id.keySeek)
         busyText = findViewById(R.id.busyText)
         album = intent.getStringExtra(EXTRA_ALBUM) ?: MediaRepo.ALBUM_ALL
 
@@ -164,8 +149,6 @@ class ViewerActivity : ComponentActivity() {
                     .putExtra(EditorActivity.EXTRA_LIVE, item.isLive)
             )
         }
-        findViewById<TextView>(R.id.keyCancel).setOnClickListener { closeKeyPanel(apply = false) }
-        findViewById<TextView>(R.id.keyApply).setOnClickListener { closeKeyPanel(apply = true) }
 
         pager.adapter = PageAdapter()
         pager.offscreenPageLimit = 1
@@ -211,6 +194,8 @@ class ViewerActivity : ComponentActivity() {
             if (res.resultCode == RESULT_OK) {
                 startId = items.getOrNull(current)?.id ?: startId
                 cacheDir.listFiles()?.filter { it.name.startsWith("live_") }?.forEach { it.delete() }
+                synchronized(metaCache) { metaCache.remove(startId) }
+                clearEffect()
                 reload()
             }
         }
@@ -260,7 +245,6 @@ class ViewerActivity : ComponentActivity() {
         }
         subtitle.text = SimpleDateFormat("h:mm a", Locale("es")).format(date)
         updateFavoriteIcon()
-        if (keyPanel.visibility == View.VISIBLE) closeKeyPanel(apply = false)
         applyEffect()
     }
 
@@ -457,7 +441,9 @@ class ViewerActivity : ComponentActivity() {
         val token = effectToken
         io.execute {
             val file = MotionPhotoWriter.extractVideo(this, item.uri, videoFile(item))
-            val playback = metaCache.getOrPut(item.id) { MotionPhotoWriter.readPlaybackInfo(this, item.uri) }
+            val playback = synchronized(metaCache) {
+                metaCache.getOrPut(item.id) { MotionPhotoWriter.readPlaybackInfo(this, item.uri) }
+            }
             runOnUiThread {
                 if (token != effectToken || file == null) return@runOnUiThread
                 val keyMs = playback.keyUs / 1000
@@ -837,7 +823,6 @@ class ViewerActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         vividSheet?.dismiss()
-        if (motionEditorDelegate.isInitialized()) motionEditor.pause()
         clearEffect()
     }
 
@@ -848,7 +833,6 @@ class ViewerActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        if (motionEditorDelegate.isInitialized()) motionEditor.close()
         player.release()
         frames?.recycle()
         io.shutdown()
@@ -881,14 +865,6 @@ class ViewerActivity : ComponentActivity() {
         val item = items.getOrNull(current) ?: return
         val actions = mutableListOf<Sheet.Item>()
         if (!item.isVideo) {
-            actions += Sheet.Item(
-                if (item.isLive) "Editar foto Live" else "Girar foto",
-                R.drawable.ic_crop,
-                subtitle = if (item.isLive) "Elige el fragmento y gira la foto" else null,
-            ) {
-                clearEffect()
-                motionEditor.open(item)
-            }
             actions += Sheet.Item("Viva", R.drawable.ic_vivid,
                 subtitle = if (item.isLive) "Compara y guarda una copia quieta" else "Compara el resultado antes de guardar",
             ) { compareVivid(item) }
@@ -896,7 +872,6 @@ class ViewerActivity : ComponentActivity() {
             actions += Sheet.Item("Recortar sujeto", R.drawable.ic_cutout, subtitle = "Separa a la persona del fondo") { runSegmentation(item) }
         }
         if (item.isLive) {
-            actions += Sheet.Item("Elegir portada", R.drawable.ic_cover) { openKeyPanel(item) }
             actions += Sheet.Item("Video para historias", R.drawable.ic_export_video,
                 subtitle = "Vertical 9:16 con fondo desenfocado") { exportStory(item) }
             actions += Sheet.Item("Exportar como video", R.drawable.ic_export_video) { exportVideo(item) }
@@ -1216,71 +1191,6 @@ class ViewerActivity : ComponentActivity() {
         }
     }
 
-    // Elegir portada
-    private var keyItem: MediaRepo.Item? = null
-
-    private fun openKeyPanel(item: MediaRepo.Item) {
-        val holder = holderAt(current) ?: return
-        clearEffect()
-        activeHolder = holder
-        keyItem = item
-        showBusy("Cargando…")
-        withFrames(item) { f ->
-            showBusy(null)
-            if (f == null) {
-                say("No se pudo cargar el movimiento"); return@withFrames
-            }
-            keyPanel.visibility = View.VISIBLE
-            bottomBar.visibility = View.INVISIBLE
-            pager.isUserInputEnabled = false
-            holder.frames.visibility = View.VISIBLE
-            holder.frames.alpha = 1f
-            keySeek.max = f.bitmaps.size - 1
-            keySeek.progress = f.bitmaps.size / 2
-            holder.frames.setImageBitmap(f.bitmaps[keySeek.progress])
-            keySeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(sb: SeekBar, p: Int, fromUser: Boolean) {
-                    frames?.bitmaps?.getOrNull(p)?.let { holder.frames.setImageBitmap(it) }
-                    if (fromUser && p % 3 == 0) sb.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                }
-                override fun onStartTrackingTouch(sb: SeekBar) {}
-                override fun onStopTrackingTouch(sb: SeekBar) {}
-            })
-        }
-    }
-
-    private fun closeKeyPanel(apply: Boolean) {
-        keyPanel.visibility = View.GONE
-        bottomBar.visibility = View.VISIBLE
-        pager.isUserInputEnabled = true
-        val item = keyItem ?: return
-        keyItem = null
-        val f = frames
-        if (!apply || f == null) {
-            applyEffect(); return
-        }
-        val timeUs = (keySeek.progress / f.fps * 1_000_000).toLong()
-        showBusy("Guardando portada…")
-        io.execute {
-            val ok = try {
-                MotionPhotoWriter.replaceKeyPhoto(this, item.uri, timeUs)
-            } catch (_: Exception) {
-                false
-            }
-            val bmp = if (ok) MediaRepo.loadFull(this, item.uri, 2400) else null
-            runOnUiThread {
-                showBusy(null)
-                if (ok) {
-                    holderAt(current)?.photo?.setImageBitmap(bmp)
-                    say("Portada actualizada")
-                } else {
-                    say("Solo se puede cambiar la portada de fotos tomadas con Camaratrix")
-                }
-                applyEffect()
-            }
-        }
-    }
-
     companion object {
         const val EXTRA_ID = "id"
         const val EXTRA_ALBUM = "album"
@@ -1378,6 +1288,7 @@ class ViewerActivity : ComponentActivity() {
         val thumb: ImageView = view.findViewById(R.id.thumb)
         val selected: View = view.findViewById(R.id.selected)
         var boundId = -1L
+        var revision = 0L
     }
 
     inner class StripAdapter : RecyclerView.Adapter<StripHolder>() {
@@ -1400,12 +1311,14 @@ class ViewerActivity : ComponentActivity() {
             holder.itemView.layoutParams = holder.itemView.layoutParams.apply {
                 width = dp(if (isSel) 44 else 30)
             }
-            if (holder.boundId == item.id) return
+            val revision = LiveCoverStore.revision(this@ViewerActivity, item.uri)
+            if (holder.boundId == item.id && holder.revision == revision) return
+            holder.revision = revision
             holder.boundId = item.id
             holder.thumb.setImageDrawable(null)
             io.execute {
                 val bmp = MediaRepo.thumbnail(this@ViewerActivity, item.uri, 240)
-                runOnUiThread { if (holder.boundId == item.id) holder.thumb.setImageBitmap(bmp) }
+                runOnUiThread { if (holder.boundId == item.id && holder.revision == revision) holder.thumb.setImageBitmap(bmp) }
             }
         }
     }

@@ -142,6 +142,49 @@
                 android:orientation="horizontal"
                 android:paddingHorizontal="12dp" />
         </HorizontalScrollView>
+        <LinearLayout
+            android:id="@+id/liveCoverPanel"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:paddingHorizontal="16dp"
+            android:visibility="gone">
+
+            <FrameLayout
+                android:id="@+id/coverCallout"
+                android:layout_width="match_parent"
+                android:layout_height="36dp">
+
+                <TextView
+                    android:id="@+id/makeCover"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:background="@drawable/bg_live_pill"
+                    android:gravity="center"
+                    android:paddingHorizontal="12dp"
+                    android:text="Foto principal"
+                    android:textColor="#000000"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    android:visibility="invisible" />
+            </FrameLayout>
+
+            <com.hender.fotoanimada.LiveFilmstrip
+                android:id="@+id/liveFilmstrip"
+                android:layout_width="match_parent"
+                android:layout_height="63dp"
+                android:contentDescription="Fotogramas de la foto Live"
+                android:paddingHorizontal="12dp"
+                android:splitTrack="false" />
+
+            <TextView
+                android:id="@+id/coverDetail"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:textColor="#C9D4CF"
+                android:textSize="12sp" />
+        </LinearLayout>
     </FrameLayout>
 
     <LinearLayout

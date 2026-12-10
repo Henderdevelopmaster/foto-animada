@@ -9,6 +9,8 @@ on:
       - scripts/smoke_camera.sh
       - app/src/main/java/com/hender/fotoanimada/Bracket.kt
       - app/src/main/java/com/hender/fotoanimada/CameraDiagnostics.kt
+      - app/src/main/java/com/hender/fotoanimada/LiveCoverStore.kt
+      - app/src/androidTest/**
 
 permissions:
   contents: read
@@ -28,7 +30,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Compilar APK
-        run: ./gradlew assembleDebug
+        run: ./gradlew assembleDebug assembleDebugAndroidTest
 
       - name: Preparar emulador Android
         run: |
@@ -37,5 +39,6 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
             emulator "system-images;android-35;google_apis;x86_64"
 
-      - name: Tomar y verificar dos fotos
-        run: bash scripts/smoke_camera.sh app/build/outputs/apk/debug/app-debug.apk
+      - name: Probar edición Live y captura
+        run: |
+          bash scripts/smoke_camera.sh app/build/outputs/apk/debug/app-debug.apk             app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk

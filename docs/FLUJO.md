@@ -256,9 +256,11 @@ cabe y se cierra tocando fuera o con "Listo".
   grabó. Al soltar, vuelve la foto. Los efectos Bucle, Rebote y Exposición larga usan fotogramas
   decodificados aparte.
 - Efecto Live: Live, Bucle, Rebote, Exposición larga, Desactivado.
-- En el menú del visor, **Editar foto Live** permite ajustar el inicio y el final del movimiento,
-  reproducir el fragmento y girar la foto y el video juntos en pasos de 90°. En una foto normal,
-  **Girar foto** muestra la vista previa. **Guardar copia** conserva el original.
+- En el visor de una foto animada, **Editar > Live** abre la tira de fotogramas.
+  Deslizar cambia la vista grande; al soltar, **Foto principal** marca el fotograma y **Listo**
+  lo guarda en el mismo elemento. El punto indica la foto original. Si baja la resolución,
+  se muestran ambas dimensiones. **Revertir** restaura el archivo original.
+  El MP4 completo queda intacto y Cancelar o Atrás confirma si hay cambios pendientes.
 - Compartir Live: historia 9:16, video, GIF o foto. Editar en CapCut u otra app.
 
 ---
@@ -296,7 +298,7 @@ cabe y se cierra tocando fuera o con "Listo".
 - Si LIVE sigue esperando cuadros 4 segundos después del disparo, o si se sale de la cámara
   con una foto confirmada y el clip pendiente, se guarda el JPEG cuando está disponible.
   Falta comprobar en el Redmi el regreso del fondo durante una captura.
-- Proteger las ediciones de portada Live y las ediciones en el mismo archivo del visor si falla
+- Proteger las demás ediciones en el mismo archivo del visor si falla
   la escritura.
 - Extensiones del fabricante: CameraX 1.6.2 vuelve a consultar HDR, Noche, Retrato, Retoque y Auto
   para frontal y trasera. «Procesado Xiaomi» muestra los modos detectados, «ninguna» cuando todas
@@ -335,9 +337,9 @@ secuencia con movimiento y se valide el margen de exposición.
 11. Viva: tocar los destellos (abajo a la derecha). La vista previa cambia al instante y sale
     "Viva: más nitidez y color". Tomar la misma escena con y sin Viva y compararlas en la galería.
 12. Cerrar y abrir la app: Viva sigue como lo dejaste. Pasar a VIDEO: el botón desaparece.
-13. Galería > Live > Editar foto Live: ajustar inicio y fin, reproducir, girar 90° y guardar.
-    Reabrir la copia y comprobar duración, orientación y sonido. Confirmar que el original sigue
-    igual. Repetir el giro con una foto normal y comprobar que cancelar no crea copias.
+13. Galería > abrir Live > Editar > Live: deslizar, elegir Foto principal, guardar y reabrir
+    la app. Verificar la portada nueva, mantener presionado para reproducir y comprobar que
+    Revertir restaura la foto original. Atrás debe confirmar el descarte si se marcó otro cuadro.
 14. Galería > una foto > menú > Viva: alternar Original y Viva en el mismo encuadre. Cancelar
     y verificar que no se cree un archivo. Reabrir y tocar «Guardar copia». Debe aparecer un
     JPEG nuevo y el original debe seguir igual. Repetir con un Live y comprobar que aún se mueva.

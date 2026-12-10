@@ -228,6 +228,7 @@ class GalleryActivity : ComponentActivity() {
         val shade: View = view.findViewById(R.id.selShade)
         val check: View = view.findViewById(R.id.selCheck)
         var boundId = -1L
+        var revision = 0L
     }
 
     inner class Adapter(private val cell: Int) : RecyclerView.Adapter<Holder>() {
@@ -265,14 +266,16 @@ class GalleryActivity : ComponentActivity() {
             val sel = item.id in selected
             holder.shade.visibility = if (sel) View.VISIBLE else View.GONE
             holder.check.visibility = if (sel) View.VISIBLE else View.GONE
-            if (holder.boundId == item.id) return
+            val revision = LiveCoverStore.revision(this@GalleryActivity, item.uri)
+            if (holder.boundId == item.id && holder.revision == revision) return
+            holder.revision = revision
             holder.boundId = item.id
             holder.thumb.setImageDrawable(null)
             io.execute {
                 // La miniatura cabe DENTRO del tamaño pedido: con 256 el lado corto quedaba más
                 // chico que la casilla y se estiraba (borrosa). Se pide más grande que la casilla.
                 val bmp = MediaRepo.thumbnail(this@GalleryActivity, item.uri, maxOf(256, cell * 3 / 2))
-                runOnUiThread { if (holder.boundId == item.id) holder.thumb.setImageBitmap(bmp) }
+                runOnUiThread { if (holder.boundId == item.id && holder.revision == revision) holder.thumb.setImageBitmap(bmp) }
             }
         }
     }
