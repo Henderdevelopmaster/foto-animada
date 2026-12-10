@@ -451,24 +451,24 @@ class ViewerActivity : ComponentActivity() {
     private var vitalityMsg: androidx.media3.exoplayer.PlayerMessage? = null
     private var vitalityOn = false
     private var scaleAnim: android.animation.Animator? = null
-    private val metaCache = HashMap<Long, Long>()
+    private val metaCache = HashMap<Long, MotionPhotoWriter.PlaybackInfo>()
 
     private fun prepareLive(holder: PageHolder, item: MediaRepo.Item) {
         val token = effectToken
         io.execute {
             val file = MotionPhotoWriter.extractVideo(this, item.uri, videoFile(item))
-            val keyUs = metaCache.getOrPut(item.id) { MotionPhotoWriter.readKeyUs(this, item.uri) }
+            val playback = metaCache.getOrPut(item.id) { MotionPhotoWriter.readPlaybackInfo(this, item.uri) }
             runOnUiThread {
                 if (token != effectToken || file == null) return@runOnUiThread
-                val keyMs = keyUs / 1000
-                val startMs = (keyMs - 1500).coerceAtLeast(0)
+                val keyMs = playback.keyUs / 1000
+                val startMs = if (playback.editedClip) 0 else (keyMs - 1500).coerceAtLeast(0)
                 liveKeyMs = keyMs - startMs
                 val media = MediaItem.Builder()
                     .setUri(Uri.fromFile(file))
                     .setClippingConfiguration(
                         MediaItem.ClippingConfiguration.Builder()
                             .setStartPositionMs(startMs)
-                            .setEndPositionMs(keyMs + 1500)
+                            .apply { if (!playback.editedClip) setEndPositionMs(keyMs + 1500) }
                             .build()
                     )
                     .build()

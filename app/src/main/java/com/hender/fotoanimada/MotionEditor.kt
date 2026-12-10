@@ -329,7 +329,8 @@ internal class MotionEditor(
                     val filter = MotionPhotoWriter.readFilter(activity, item.uri)
                     val keyUs = (MotionPhotoWriter.readKeyUs(activity, item.uri) - start * 1000L)
                         .coerceIn(0, (end - start) * 1000L - 1)
-                    MotionPhotoWriter.insertXmp(jpeg, MotionPhotoWriter.buildXmp(mp4.size, keyUs, filter))
+                    val xmp = MotionPhotoWriter.buildXmp(mp4.size, keyUs, filter, editedClip = true)
+                    MotionPhotoWriter.insertXmp(jpeg, xmp)
                 } else jpeg
                 MotionPhotoWriter.save(activity, cover, mp4, "_editada")
             } catch (e: Exception) {

@@ -69,7 +69,12 @@ object MotionPhotoWriter {
         }
     }
 
-    fun buildXmp(videoLength: Int, presentationUs: Long, filter: PhotoFilter = PhotoFilter.ORIGINAL): String = """
+    fun buildXmp(
+        videoLength: Int,
+        presentationUs: Long,
+        filter: PhotoFilter = PhotoFilter.ORIGINAL,
+        editedClip: Boolean = false,
+    ): String = """
 <x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="FotoAnimada">
  <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
   <rdf:Description rdf:about=""
@@ -77,7 +82,7 @@ object MotionPhotoWriter {
     xmlns:Container="http://ns.google.com/photos/1.0/container/"
     xmlns:Item="http://ns.google.com/photos/1.0/container/item/"
     xmlns:Camaratrix="https://github.com/Henderdevelopmaster/camaratrix/ns/1.0/"
-    Camaratrix:Filter="${filter.id}"
+    Camaratrix:Filter="${filter.id}"${if (editedClip) " $editedClipMarker" else ""}
     GCamera:MotionPhoto="1"
     GCamera:MotionPhotoVersion="1"
     GCamera:MotionPhotoPresentationTimestampUs="$presentationUs"
@@ -293,7 +298,7 @@ object MotionPhotoWriter {
         frame.recycle()
         val jpeg = encode(out, 95)
         out.recycle()
-        val xmp = buildXmp(video.size, timeUs, filter)
+        val xmp = buildXmp(video.size, timeUs, filter, editedClipMarker in head)
         val newBytes = insertXmp(jpeg, xmp)
         context.contentResolver.openOutputStream(uri, "wt")!!.use {
             it.write(newBytes)
@@ -304,15 +309,22 @@ object MotionPhotoWriter {
 
     private val keyRegex = Regex("""(?:MotionPhotoPresentationTimestampUs|MicroVideoPresentationTimestampUs)="(-?\d+)"""")
 
+    private const val editedClipMarker = "Camaratrix:EditedClip=\"1\""
+
+    data class PlaybackInfo(val keyUs: Long, val editedClip: Boolean)
+
+    fun readKeyUs(context: Context, uri: Uri): Long = readPlaybackInfo(context, uri).keyUs
+
     /** Momento de la foto dentro del video (µs). Si no se sabe, 1.5 s. */
-    fun readKeyUs(context: Context, uri: Uri): Long = try {
+    fun readPlaybackInfo(context: Context, uri: Uri): PlaybackInfo = try {
         val head = context.contentResolver.openInputStream(uri)?.use { input ->
             val buf = ByteArray(128 * 1024)
             val n = input.read(buf)
             if (n > 0) String(buf, 0, n, Charsets.ISO_8859_1) else ""
         } ?: ""
-        keyRegex.find(head)?.groupValues?.get(1)?.toLongOrNull()?.takeIf { it >= 0 } ?: 1_500_000L
+        val keyUs = keyRegex.find(head)?.groupValues?.get(1)?.toLongOrNull()?.takeIf { it >= 0 }
+        PlaybackInfo(keyUs ?: 1_500_000L, editedClipMarker in head)
     } catch (_: Exception) {
-        1_500_000L
+        PlaybackInfo(1_500_000L, false)
     }
 }
