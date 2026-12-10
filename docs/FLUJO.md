@@ -256,6 +256,9 @@ cabe y se cierra tocando fuera o con "Listo".
   grabó. Al soltar, vuelve la foto. Los efectos Bucle, Rebote y Exposición larga usan fotogramas
   decodificados aparte.
 - Efecto Live: Live, Bucle, Rebote, Exposición larga, Desactivado.
+- En el menú del visor, **Editar foto Live** permite ajustar el inicio y el final del movimiento,
+  reproducir el fragmento y girar la foto y el video juntos en pasos de 90°. En una foto normal,
+  **Girar foto** muestra la vista previa. **Guardar copia** conserva el original.
 - Compartir Live: historia 9:16, video, GIF o foto. Editar en CapCut u otra app.
 
 ---
@@ -332,7 +335,10 @@ secuencia con movimiento y se valide el margen de exposición.
 11. Viva: tocar los destellos (abajo a la derecha). La vista previa cambia al instante y sale
     "Viva: más nitidez y color". Tomar la misma escena con y sin Viva y compararlas en la galería.
 12. Cerrar y abrir la app: Viva sigue como lo dejaste. Pasar a VIDEO: el botón desaparece.
-13. Galería > una foto > menú > Viva: alternar Original y Viva en el mismo encuadre. Cancelar
+13. Galería > Live > Editar foto Live: ajustar inicio y fin, reproducir, girar 90° y guardar.
+    Reabrir la copia y comprobar duración, orientación y sonido. Confirmar que el original sigue
+    igual. Repetir el giro con una foto normal y comprobar que cancelar no crea copias.
+14. Galería > una foto > menú > Viva: alternar Original y Viva en el mismo encuadre. Cancelar
     y verificar que no se cree un archivo. Reabrir y tocar «Guardar copia». Debe aparecer un
     JPEG nuevo y el original debe seguir igual. Repetir con un Live y comprobar que aún se mueva.
 14. Ajustes > Rendimiento > Mostrar: tomar 3 fotos y mandar captura del panel (con eso se

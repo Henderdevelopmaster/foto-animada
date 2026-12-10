@@ -104,6 +104,15 @@ class ViewerActivity : ComponentActivity() {
     private lateinit var keySeek: SeekBar
     private lateinit var busyText: TextView
     private var vividSheet: Dialog? = null
+    private val motionEditorDelegate = lazy {
+        MotionEditor(this, io, ::showBusy, ::say) { uri ->
+            startId = android.content.ContentUris.parseId(uri)
+            if (album != MediaRepo.ALBUM_ALL) album = MediaRepo.ALBUM_ALL
+            reload()
+        }
+    }
+
+    private val motionEditor by motionEditorDelegate
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -828,6 +837,7 @@ class ViewerActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         vividSheet?.dismiss()
+        if (motionEditorDelegate.isInitialized()) motionEditor.pause()
         clearEffect()
     }
 
@@ -838,6 +848,7 @@ class ViewerActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        if (motionEditorDelegate.isInitialized()) motionEditor.close()
         player.release()
         frames?.recycle()
         io.shutdown()
@@ -870,6 +881,14 @@ class ViewerActivity : ComponentActivity() {
         val item = items.getOrNull(current) ?: return
         val actions = mutableListOf<Sheet.Item>()
         if (!item.isVideo) {
+            actions += Sheet.Item(
+                if (item.isLive) "Editar foto Live" else "Girar foto",
+                R.drawable.ic_crop,
+                subtitle = if (item.isLive) "Elige el fragmento y gira la foto" else null,
+            ) {
+                clearEffect()
+                motionEditor.open(item)
+            }
             actions += Sheet.Item("Viva", R.drawable.ic_vivid,
                 subtitle = if (item.isLive) "Compara y guarda una copia quieta" else "Compara el resultado antes de guardar",
             ) { compareVivid(item) }
